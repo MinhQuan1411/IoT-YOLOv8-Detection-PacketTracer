@@ -13,6 +13,15 @@ Tổng hợp bài tập và bài tập lớn môn **Công nghệ IoT**, gồm 4 
 
 ---
 
+## 👥 Sinh viên thực hiện
+
+| STT | Họ và tên |
+|:-:|---|
+| 1 | Lại Đỗ Minh Quân |
+| 2 | Nguyễn Vũ Thanh |
+| 3 | Hồ Ấn Triệu |
+| 4 | Nguyễn Thị Thủy Tiên |
+
 ## 1. `human_detection/main.py` – Smart Human Detection (YOLOv8)
 
 ```
@@ -99,6 +108,26 @@ python database_streamlit/truy_van.py          # cần dataset_hoa_lan.csv cùng
 - **ESP32**: đổi sang `<WiFi.h>`; chuyển nút từ GPIO 12 sang GPIO 4, 16 hoặc 17; chống dội bằng phát hiện **cạnh nhấn** + `millis()` (hoặc thư viện Bounce2); dùng `Blynk.config()` + `Blynk.connect()` không chặn để **nút cứng vẫn chạy khi mất mạng**; lưu trạng thái vào `Preferences` để khôi phục sau khi mất điện.
 - **CSDL**: sửa thành `AVG("DoAmThichHop_%")`; thêm file `schema.sql` + dữ liệu mẫu; dùng `st.secrets` cho mật khẩu và `@st.cache_resource` cho kết nối; dùng whitelist tên bảng.
 - **Packet Tracer**: thêm ảnh chụp topology, bảng địa chỉ IP và hướng dẫn kiểm thử cho từng bài.
+
+## 🔐 Lỗ hổng còn tồn tại & hướng khắc phục (dành cho người tải về sử dụng)
+
+> Đánh giá tĩnh mã nguồn ngày 13/12/2026. Dự án phục vụ **học tập**, chưa được kiểm thử bảo mật để dùng trong môi trường thật. Nếu tải về sử dụng, hãy đọc bảng dưới và khắc phục các mục 🔴 trước khi triển khai.
+
+| # | Lỗ hổng | Vị trí | Mức | Rủi ro | Cách khắc phục |
+|:-:|---|---|:-:|---|---|
+| 1 | MySQL dùng `root` với mật khẩu rỗng | `database_streamlit/MySQL.py`, `database_streamlit/2fileCSV.py` | 🔴 Cao | Ai truy cập được MySQL trên máy là có toàn quyền mọi CSDL | Đặt mật khẩu root, tạo user riêng chỉ có quyền đọc CSDL `sodoquanhe`; đọc thông tin đăng nhập từ biến môi trường/`st.secrets` |
+| 2 | Lưu ảnh người bị phát hiện, không giới hạn | `human_detection/main.py` (`cv2.imwrite(person_*.jpg)`) | 🟠 Trung bình | Ảnh người qua lại bị lưu vĩnh viễn trên máy → vấn đề quyền riêng tư; ổ đĩa đầy dần | Thông báo khu vực có camera, mã hoá/giới hạn quyền thư mục, tự xoá ảnh cũ sau N ngày |
+| 3 | ESP32 + Blynk: phụ thuộc cloud, `Blynk.begin()` chặn | `arduino/4Replay/4Replay.ino` | 🟠 Trung bình | Mất Wi-Fi/Internet lúc khởi động thì ESP32 kẹt ở `Blynk.begin()` → nút nhấn vật lý cũng không điều khiển được relay | Dùng `Blynk.config()` + `Blynk.connect(timeout)` để nút vật lý vẫn chạy khi mất mạng; relay tải lớn cần cầu chì/aptomat |
+| 4 | Streamlit lắng nghe trên mọi địa chỉ mạng | `streamlit run …` (mặc định) | 🟠 Trung bình | Ai cùng mạng LAN mở được địa chỉ *Network URL* là dùng được giao diện, không cần đăng nhập | Chạy `streamlit run app.py --server.address 127.0.0.1`; nếu cần chia sẻ, đặt sau reverse proxy có đăng nhập |
+| 5 | Ghép tên bảng vào câu SQL bằng f-string | `database_streamlit/MySQL.py` (`load_data`: `SELECT * FROM {table_name}`) | 🟡 Thấp | Hiện tại tên bảng là hằng số nên an toàn; nếu sau này lấy từ người dùng sẽ thành SQL injection | Chỉ cho phép tên bảng trong danh sách cố định (whitelist); giá trị dùng tham số `%s` |
+| 6 | Tải mô hình `yolov8n.pt` tự động từ Internet | `human_detection/main.py` (`YOLO("yolov8n.pt")`) | 🟡 Thấp | File `.pt` là pickle — tải từ nguồn giả mạo có thể chạy mã độc | Tải mô hình một lần từ nguồn chính thức Ultralytics, kiểm tra SHA-256, sau đó dùng file cục bộ |
+| 7 | Token Blynk / Wi-Fi để trong code | `4Replay.ino` (`BLYNK_AUTH_TOKEN`, `ssid`, `pass`) | 🟡 Thấp | Dễ vô tình commit token thật → người khác điều khiển relay của bạn | Giữ chỗ giữ chỗ trong repo; nếu lỡ lộ token thì tạo lại token trên Blynk Console |
+
+### ✅ Checklist trước khi chạy
+
+- [ ] Đặt mật khẩu MySQL và dùng user riêng.
+- [ ] Điền token Blynk/Wi-Fi ở bản cục bộ, không commit.
+- [ ] Relay 220 V phải có vỏ cách điện, cầu chì và chỉ thao tác khi đã ngắt điện.
 
 ---
 
