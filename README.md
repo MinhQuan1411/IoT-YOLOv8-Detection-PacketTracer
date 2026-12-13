@@ -15,24 +15,37 @@ Tổng hợp bài tập và bài tập lớn môn **Công nghệ IoT**, gồm 4 
 
 ## 👥 Sinh viên thực hiện
 
-| STT | Họ và tên |
-|:-:|---|
-| 1 | Lại Đỗ Minh Quân |
-| 2 | Nguyễn Vũ Thanh |
-| 3 | Hồ Ấn Triệu |
-| 4 | Nguyễn Thị Thủy Tiên |
+| STT | Họ và tên | GitHub |
+|:-:|---|---|
+| 1 | Lại Đỗ Minh Quân | [@MinhQuan1411](https://github.com/MinhQuan1411) |
+| 2 | Nguyễn Vũ Thanh | [@JustStarbon112](https://github.com/JustStarbon112) |
+| 3 | Hồ Ấn Triệu | [@HoAnTrieu](https://github.com/HoAnTrieu) |
+| 4 | Nguyễn Thị Thủy Tiên | [@ohgum998-max](https://github.com/ohgum998-max) |
 
 ## 1. `human_detection/main.py` – Smart Human Detection (YOLOv8)
 
+```mermaid
+flowchart LR
+    CAM["📷 Webcam<br/>cv2.VideoCapture 0"] --> Y["🧠 YOLOv8n<br/>COCO · 80 lớp"] --> BOX["Vẽ khung"] --> ST["🖥️ Hiển thị Streamlit"]
+    Y --> CNT{"Số đối tượng 'person'"}
+    CNT -->|"= 0"| OK["🟩 'Không có người'"]
+    CNT -->|"≥ 1"| AL["🟥 Hộp đỏ nhấp nháy<br/>'Phát hiện N người'"]
+    AL --> SAVE["💾 Mỗi 5 giây lưu<br/>person_YYYYmmdd_HHMMSS.jpg"]
+    AL --> BZ["🔊 Còi winsound<br/>1200 Hz / 800 Hz"]
+
+    classDef input fill:#E3F2FD,stroke:#1E88E5,stroke-width:2px,color:#0D47A1
+    classDef ctrl fill:#E8F5E9,stroke:#43A047,stroke-width:2px,color:#1B5E20
+    classDef comm fill:#FFF8E1,stroke:#F9A825,stroke-width:2px,color:#E65100
+    classDef proc fill:#EDE7F6,stroke:#5E35B1,stroke-width:2px,color:#311B92
+    classDef store fill:#E0F7FA,stroke:#00ACC1,stroke-width:2px,color:#006064
+    classDef out fill:#FFEBEE,stroke:#E53935,stroke-width:2px,color:#B71C1C
+    class CAM input
+    class Y,BOX,CNT proc
+    class ST,OK,AL,BZ out
+    class SAVE store
 ```
- Webcam (cv2.VideoCapture 0) ──► YOLOv8n (COCO, 80 lớp) ──► vẽ khung ──► hiển thị trên Streamlit
-                                        │
-                                        └─ đếm số đối tượng "person"
-                                              ├─ = 0 → hộp trạng thái xanh "Không có người"
-                                              └─ > 0 → hộp đỏ nhấp nháy "Phát hiện N người"
-                                                        + mỗi 5 giây: lưu ảnh person_YYYYmmdd_HHMMSS.jpg
-                                                        + còi báo (winsound 1200 Hz / 800 Hz)
-```
+
+<sub>🟦 Đầu vào / cảm biến · 🟩 Vi điều khiển / bộ điều khiển · 🟨 Truyền thông · 🟪 Xử lý / AI · 🩵 Lưu trữ / Cloud · 🟥 Đầu ra / cơ cấu chấp hành</sub>
 - Model `yolov8n.pt` (~6.5 MB) được **Ultralytics tự tải** ở lần chạy đầu và cache bằng `@st.cache_resource`.
 - Khoảng cách 5 giây giữa hai lần chụp giúp không lưu hàng trăm ảnh giống nhau.
 
