@@ -22,6 +22,70 @@ Tổng hợp bài tập và bài tập lớn môn **Công nghệ IoT**, gồm 4 
 | 3 | Hồ Ấn Triệu | [@HoAnTrieu](https://github.com/HoAnTrieu) |
 | 4 | Nguyễn Thị Thủy Tiên | [@ohgum998-max](https://github.com/ohgum998-max) |
 
+## 📊 Dữ liệu & tiền xử lý
+
+### Dữ liệu của từng phần
+
+| Phần | Dữ liệu | Có trong repo? |
+|---|---|---|
+| `human_detection` | Khung hình **webcam** thời gian thực. Mô hình `yolov8n.pt` đã **huấn luyện sẵn trên COCO** (80 lớp, trong đó lớp 0 là `person`). Dự án **không huấn luyện lại** | Không (Ultralytics tự tải ~6,5 MB ở lần chạy đầu) |
+| Ảnh bằng chứng | `person_YYYYmmdd_HHMMSS.jpg` lưu vào `C:\IoT\Realtime`, tối đa 1 ảnh / 5 giây | Không |
+| `database_streamlit` | CSDL MySQL `sodoquanhe` (bảng `Robot`, `Sensor`, `Sensor_Data`), `my_data` (bảng `hoa_lan`) và file `dataset_hoa_lan.csv` | **Không** (thiếu cả CSV lẫn script tạo CSDL) |
+| `4Replay.ino` | Trạng thái 4 nút nhấn và 4 relay, uptime gửi lên Blynk | — |
+
+### Các bước tiền xử lý ảnh cho YOLOv8 (`human_detection/main.py`)
+
+Code chỉ gọi `model(frame, verbose=False)`. Các bước dưới đây do **thư viện Ultralytics tự làm** bên trong lời gọi đó, với tham số mặc định.
+
+```mermaid
+flowchart LR
+    F["📷 Khung webcam<br/>BGR · H × W × 3"]
+    subgraph PRE["🧹 Tiền xử lý tự động của Ultralytics"]
+        LB["📐 Letterbox 640<br/>giữ tỉ lệ · viền xám 114"] --> RGB["🎨 BGR → RGB<br/>HWC → CHW"] --> N["➗ ÷ 255<br/>tensor 1 × 3 × 640 × h"]
+    end
+    Y["🧠 YOLOv8n<br/>COCO 80 lớp"]
+    subgraph POST["🔎 Hậu xử lý"]
+        NMS["✂️ NMS<br/>conf ≥ 0,25 · IoU 0,7<br/>(mặc định)"] --> FB["📦 Hộp: xyxy · conf · cls"] --> P["🧍 Lọc lớp 'person'<br/>đếm N"]
+    end
+    O["🎯 N người<br/>→ cảnh báo · lưu ảnh mỗi 5 s"]
+    F --> LB
+    N --> Y --> NMS
+    P --> O
+    classDef input fill:#E3F2FD,stroke:#1E88E5,stroke-width:2px,color:#0D47A1
+    classDef ctrl fill:#E8F5E9,stroke:#43A047,stroke-width:2px,color:#1B5E20
+    classDef comm fill:#FFF8E1,stroke:#F9A825,stroke-width:2px,color:#E65100
+    classDef proc fill:#EDE7F6,stroke:#5E35B1,stroke-width:2px,color:#311B92
+    classDef store fill:#E0F7FA,stroke:#00ACC1,stroke-width:2px,color:#006064
+    classDef out fill:#FFEBEE,stroke:#E53935,stroke-width:2px,color:#B71C1C
+    class F input
+    class LB,RGB,N comm
+    class Y,NMS,FB,P proc
+    class O out
+    style PRE fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,stroke-dasharray:5 3,color:#334155
+    style POST fill:#F8FAFC,stroke:#94A3B8,stroke-width:1px,stroke-dasharray:5 3,color:#334155
+```
+
+<sub>🟦 Dữ liệu vào · 🟨 Tiền xử lý · 🟪 Trích đặc trưng / mô hình · 🩵 Lưu trữ · 🟥 Đầu ra</sub>
+
+| # | Việc làm | Ai làm | Lý do | Kết quả |
+|:-:|---|---|---|---|
+| 1 | Đọc khung webcam | `cv2.VideoCapture(0).read()` | Nguồn ảnh thời gian thực | Mảng BGR H × W × 3, uint8 |
+| 2 | **Letterbox** về cạnh dài 640 | Ultralytics (`imgsz=640` mặc định) | Mạng nhận ảnh kích thước cố định, bội số 32; giữ tỉ lệ để người không bị méo | Ví dụ 640 × 480 → 640 × 480 (đã là bội số 32) |
+| 3 | **Đổi BGR → RGB**, HWC → CHW | Ultralytics | YOLOv8 được huấn luyện trên ảnh RGB | Tensor 3 × H × W |
+| 4 | **Chuẩn hoá ÷ 255** | Ultralytics | Đưa điểm ảnh về [0, 1] như lúc huấn luyện | float32 |
+| 5 | **NMS** (loại hộp trùng) | Ultralytics: `conf = 0,25`, `iou = 0,7` | Mỗi người chỉ còn 1 hộp | Danh sách hộp `xyxy`, `conf`, `cls` |
+| 6 | **Lọc lớp `person`** và đếm | Code: `names.count("person")` | Dự án chỉ quan tâm người | Số người N |
+
+### 🎯 Đầu vào → đầu ra
+
+| Thành phần | Mô tả |
+|---|---|
+| **Đầu vào mô hình** | 1 ảnh màu, cạnh dài 640 điểm ảnh, 3 kênh RGB, giá trị 0–1 |
+| **Đầu ra mô hình** | Danh sách hộp: 4 toạ độ + độ tin cậy + 1 trong **80 lớp COCO** |
+| **Đầu ra hệ thống** | **Số người N** → trạng thái xanh "Không có người" / đỏ "Phát hiện N người", còi, ảnh bằng chứng |
+
+**Vì sao từ 80 lớp chỉ còn 1:** mô hình COCO có sẵn nhận diện 80 loại vật (người, xe, chó, ghế…). Bài toán giám sát an ninh chỉ cần biết **có người hay không**, nên code bỏ 79 lớp còn lại và chỉ đếm `person`. Dùng mô hình có sẵn thay vì tự huấn luyện vì COCO đã có hơn 250.000 người được gán nhãn, đủ tốt cho camera trong nhà.
+
 ## 1. `human_detection/main.py` – Smart Human Detection (YOLOv8)
 
 ```mermaid
@@ -111,6 +175,10 @@ python database_streamlit/truy_van.py          # cần dataset_hoa_lan.csv cùng
    - Thiếu file `dataset_hoa_lan.csv` và **script tạo CSDL** (`sodoquanhe`, `my_data`).
    - `load_data(table_name)` ghép chuỗi `f"SELECT * FROM {table_name}"`. Hiện an toàn vì tên bảng cố định, nhưng là mẫu dễ bị **SQL injection** khi mở rộng. Thông tin kết nối viết thẳng trong code, mỗi lần chạy lại mở kết nối mới.
 4. **Packet Tracer**: các file `.pkt` cần đúng phiên bản Packet Tracer để mở. Ngoài BTL3, repo chưa có mô tả chi tiết cấu hình (bảng IP, ảnh chụp).
+5. **Tiền xử lý / suy luận YOLO dùng toàn tham số mặc định**
+   - Không đặt `conf`, nên mọi hộp có độ tin cậy ≥ 0,25 đều được đếm là người. Bóng, áo treo hay poster có thể gây **cảnh báo giả** và lưu ảnh thừa. Nên đặt `conf=0.5` và yêu cầu phát hiện trong vài khung liên tiếp.
+   - Không truyền `classes=[0]`, nên mô hình vẫn xử lý đủ 80 lớp rồi code mới lọc `person`. Truyền `classes=[0]` giúp hậu xử lý nhẹ hơn và kết quả vẽ lên khung chỉ còn người.
+   - Không giảm kích thước khung hay bỏ bớt khung trước khi suy luận, nên trên CPU tốc độ phụ thuộc hoàn toàn vào độ phân giải webcam.
 
 ## 7. Hướng khắc phục & tối ưu
 - **Human detection**:
